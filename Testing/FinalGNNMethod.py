@@ -102,6 +102,7 @@ def train_and_save_artifacts():
 
     model.train()
     epochs = 100
+    loss_history = []
     batch_size = 65536  # Process 65k interactions at a time
     num_edges = edge_index.size(1)
     
@@ -151,6 +152,7 @@ def train_and_save_artifacts():
         optimizer.zero_grad()
 
         avg_loss = total_loss / num_batches
+        loss_history.append(avg_loss)
         print(f" Epoch {epoch:02d}/{epochs} completed | Avg Loss: {avg_loss:.4f}")
         
     # Save model and mappings
@@ -169,6 +171,7 @@ def train_and_save_artifacts():
         'num_users': len(unique_users),
         'num_apps': len(unique_apps),
         'train_edge_index': edge_index,
+        'loss_history': loss_history,
     }
     with open(MAPPINGS_FILE, 'wb') as f:
         pickle.dump(mappings, f)
@@ -221,7 +224,7 @@ def get_recommendations(input_game_names, top_k=10):
 
     if not user_indices:
         print("No games match.")
-        return
+        return []
 
     new_edges = torch.tensor([user_indices, app_indices], dtype=torch.long)
     full_inference_edge_index = torch.cat([mappings['train_edge_index'], new_edges], dim=1)
@@ -238,9 +241,20 @@ def get_recommendations(input_game_names, top_k=10):
 
     if not played_game_indices:
         print("No games match.")
-        return []  # <-- Return empty list instead of None so the fusion pipeline never crashes
+        return []
 
-    # ... (keep graph inference and topk scoring) ...
+    new_edges = torch.tensor([user_indices, app_indices], dtype=torch.long)
+    full_inference_edge_index = torch.cat([mappings['train_edge_index'], new_edges], dim=1)
+
+    with torch.no_grad():
+        u_x = user_emb.weight.clone()
+        u_x[new_user_idx] = 0.0
+        g_x = game_emb.weight
+        target_user_embeddings, all_game_embeddings = model(u_x, g_x, full_inference_edge_index)
+        target_user_vector = target_user_embeddings[new_user_idx]
+
+    scores = torch.matmul(all_game_embeddings, target_user_vector)
+    scores[played_game_indices] = -float('inf')
 
     k = min(top_k, num_apps)
     top_indices = torch.topk(scores, k=k).indices.tolist()
@@ -256,67 +270,29 @@ def get_recommendations(input_game_names, top_k=10):
     return results
 
 
-# Example usage
 # if __name__ == "__main__":
-#     input_list = [
-#         "Slay the Spire",
-#         "Hades",
-#         "Into the Breach",
-#     ]
-#     get_recommendations(input_list, top_k=10)
+#     import matplotlib.pyplot as plt
 
-# [{'title': 'Battlefield™ V'}, 
-# {'title': 'Sea of Thieves 2023 Edition'}, 
-# {'title': 'Plague Inc: Evolved'}, 
-# {'title': 'People Playground'}, 
-# {'title': 'Among Us'}, 
-# {'title': 'Team Fortress 2'}, 
-# {'title': '鬼谷八荒 Tale of Immortal'}, 
-# {'title': 'World of Tanks Blitz'}, 
-# {'title': 'Outlast'}, 
-# {'title': 'The Witcher® 3: Wild Hunt'}]
+#     if not os.path.exists(MAPPINGS_FILE):
+#         train_and_save_artifacts()
 
-# FINAL HYBRID TOP 10
-#                                                Game  Fusion score  Models agreeing  KNN rank  CosineSimilarity rank  Implicit Matrix Factorization rank  GNN rank
-# Rank                                                                                                                                                             
-# 1                         The Witcher® 3: Wild Hunt      0.014374                4        21                      9                                   1        12
-# 2     Divinity: Original Sin 2 - Definitive Edition      0.012638                4        68                     28                                   9         6
-# 3                                        Dead Cells      0.011009                4        63                     47                                   4        40
-# 4                                 Vampire Survivors      0.010754                3         7                      5                                   2      <NA>
-# 5                                       Inscryption      0.010061                3        10                     10                                   7      <NA>
-# 6                     The Binding of Isaac: Rebirth      0.010002                3         4                      4                                  19      <NA>
-# 7                            FTL: Faster Than Light      0.009867                3         1                      1                                  31      <NA>
-# 8                                         Grim Dawn      0.009859                3         9                      3                                  18      <NA>
-# 9                                         ASTRONEER      0.009693                3        14                     13                                <NA>        17
-# 10                                    Monster Train      0.008791                3         2                      2                                  74      <NA>
+#     with open(MAPPINGS_FILE, "rb") as f:
+#         data = pickle.load(f)
+
+#     cost = data["loss_history"] if isinstance(data, dict) else data
+
+#     plt.figure(figsize=(8, 5))
+#     plt.plot(cost, label="Training Cost", linewidth=2)
+
+#     if isinstance(data, dict) and "val_loss" in data:
+#         plt.plot(data["val_loss"], label="Validation Cost", linewidth=2)
+
+#     plt.title("Cost Function over Epochs / Iterations")
+#     plt.xlabel("Epoch / Iteration")
+#     plt.ylabel("Cost (Loss)")
+#     plt.grid(True, linestyle="--", alpha=0.6)
+#     plt.legend()
+#     plt.tight_layout()
+#     plt.show()
 
 
-import matplotlib.pyplot as plt
-
-# 1. Load the pickle file
-with open("gnn_mappings.pkl", "rb") as f:
-    data = pickle.load(f)
-
-# 2. Extract the cost/loss sequence depending on how it was saved
-if isinstance(data, dict):
-    # Replace 'loss' with your actual key (e.g., 'cost', 'train_loss')
-    cost = data["avg_loss"]
-else:
-    # Assumes data is directly a list or 1D NumPy array
-    cost = data
-
-# 3. Plot the cost curve
-plt.figure(figsize=(8, 5))
-plt.plot(cost, label="Training Cost", linewidth=2)
-
-# Optional: plot validation cost if stored in the same dict
-if isinstance(data, dict) and "val_loss" in data:
-    plt.plot(data["val_loss"], label="Validation Cost", linewidth=2)
-
-plt.title("Cost Function over Epochs / Iterations")
-plt.xlabel("Epoch / Iteration")
-plt.ylabel("Cost (Loss)")
-plt.grid(True, linestyle="--", alpha=0.6)
-plt.legend()
-plt.tight_layout()
-plt.show()
