@@ -8,9 +8,15 @@ import torch.nn.functional as F
 from torch_geometric.nn import LGConv
 from tqdm import tqdm
 
+try:
+    from torch_sparse import SparseTensor
+    HAS_TORCH_SPARSE = True
+except ImportError:
+    HAS_TORCH_SPARSE = False
+
 MODEL_FILE = "gnn_recommender.pt"
 MAPPINGS_FILE = "gnn_mappings.pkl"
-EMBEDDING_DIM = 64
+EMBEDDING_DIM = 32
 
 
 def set_seed(seed=42):
@@ -23,37 +29,65 @@ def set_seed(seed=42):
 set_seed(42)
 
 
-# 3-Hop LightGCN Model for Bipartite User-Game Graph
+def build_bipartite_graph(edge_index, edge_weight, num_users, num_games):
+    """Precomputes undirected bipartite edge_index and symmetric LightGCN weights once."""
+    total_nodes = num_users + num_games
+    u = edge_index[0]
+    g = edge_index[1] + num_users
+
+    bi_edge_index = torch.cat([
+        torch.stack([u, g], dim=0),
+        torch.stack([g, u], dim=0)
+    ], dim=1)
+
+    if edge_weight is not None:
+        bi_edge_weight = torch.cat([edge_weight, edge_weight], dim=0)
+    else:
+        bi_edge_weight = torch.ones(bi_edge_index.size(1), dtype=torch.float32)
+
+    # Precompute symmetric LightGCN normalization: D^(-1/2) * A * D^(-1/2)
+    deg = torch.zeros(total_nodes, dtype=torch.float32)
+    deg.scatter_add_(0, bi_edge_index[0], bi_edge_weight)
+    deg_inv_sqrt = deg.pow(-0.5)
+    deg_inv_sqrt[torch.isinf(deg_inv_sqrt)] = 0.0
+    norm_weight = deg_inv_sqrt[bi_edge_index[0]] * bi_edge_weight * deg_inv_sqrt[bi_edge_index[1]]
+
+    if HAS_TORCH_SPARSE:
+        adj_t = SparseTensor(
+            row=bi_edge_index[1],
+            col=bi_edge_index[0],
+            value=norm_weight,
+            sparse_sizes=(total_nodes, total_nodes)
+        ).coalesce()
+        return adj_t, None
+
+    return bi_edge_index, norm_weight
+
+
+# 3-Hop LightGCN Model for Bipartite User-Game Graph (normalize=False since pre-normalized)
 class LightBipartiteGNN(torch.nn.Module):
     def __init__(self):
         super().__init__()
-        self.conv1 = LGConv()
-        self.conv2 = LGConv()
-        self.conv3 = LGConv()
+        self.conv1 = LGConv(normalize=False)
+        self.conv2 = LGConv(normalize=False)
+        self.conv3 = LGConv(normalize=False)
 
-    def forward(self, user_x, game_x, edge_index, edge_weight=None):
+    def forward(self, user_x, game_x, graph_adj, norm_weight=None):
         num_users = user_x.size(0)
         num_games = game_x.size(0)
 
         # Combine user and game embeddings into a single bipartite node matrix
         x_0 = torch.cat([user_x, game_x], dim=0)
 
-        # Shift game indices by num_users and build undirected edges for LGConv
-        u = edge_index[0]
-        g = edge_index[1] + num_users
-        bi_edge_index = torch.cat([
-            torch.stack([u, g], dim=0),
-            torch.stack([g, u], dim=0)
-        ], dim=1)
-
-        bi_edge_weight = None
-        if edge_weight is not None:
-            bi_edge_weight = torch.cat([edge_weight, edge_weight], dim=0)
-
-        # --- 3-Hop LightGCN Propagation (No linear weights or ReLU distortion) ---
-        x_1 = self.conv1(x_0, bi_edge_index, bi_edge_weight)
-        x_2 = self.conv2(x_1, bi_edge_index, bi_edge_weight)
-        x_3 = self.conv3(x_2, bi_edge_index, bi_edge_weight)
+        # --- 3-Hop LightGCN Propagation using precomputed graph ---
+        if HAS_TORCH_SPARSE and isinstance(graph_adj, SparseTensor):
+            x_1 = self.conv1(x_0, graph_adj)
+            x_2 = self.conv2(x_1, graph_adj)
+            x_3 = self.conv3(x_2, graph_adj)
+        else:
+            x_1 = self.conv1(x_0, graph_adj, norm_weight)
+            x_2 = self.conv2(x_1, graph_adj, norm_weight)
+            x_3 = self.conv3(x_2, graph_adj, norm_weight)
 
         # Include Layer 0 to preserve direct game identity alongside multi-hop signals
         x_final = (x_0 + x_1 + x_2 + x_3) / 4.0
@@ -113,12 +147,20 @@ def train_and_save_artifacts():
     neg_sampling_probs /= neg_sampling_probs.sum()
     neg_sampling_probs = torch.tensor(neg_sampling_probs, dtype=torch.float32)
 
-    # Free DataFrames before training to save RAM
-    del df_subjective, df_fixed
+    # Free DataFrames and temporary numpy arrays before training to save RAM
+    del df_subjective, df_fixed, user_indices, app_indices
+
+    num_users = len(unique_users)
+    num_apps = len(unique_apps)
+
+    # Precompute undirected graph and symmetric weights ONCE outside the training loop
+    graph_adj, norm_weight = build_bipartite_graph(
+        edge_index, edge_weight, num_users + 1, num_apps
+    )
 
     # Initialize embeddings and LightGCN model
-    user_emb = torch.nn.Embedding(len(unique_users) + 1, EMBEDDING_DIM)
-    game_emb = torch.nn.Embedding(len(unique_apps), EMBEDDING_DIM)
+    user_emb = torch.nn.Embedding(num_users + 1, EMBEDDING_DIM)
+    game_emb = torch.nn.Embedding(num_apps, EMBEDDING_DIM)
     torch.nn.init.normal_(user_emb.weight, std=0.1)
     torch.nn.init.normal_(game_emb.weight, std=0.1)
 
@@ -150,7 +192,7 @@ def train_and_save_artifacts():
         num_batches = 0
 
         optimizer.zero_grad()
-        u_final, g_final = model(user_emb.weight, game_emb.weight, edge_index, edge_weight)
+        u_final, g_final = model(user_emb.weight, game_emb.weight, graph_adj, norm_weight)
 
         u_det = u_final.detach().requires_grad_(True)
         g_det = g_final.detach().requires_grad_(True)
@@ -211,8 +253,8 @@ def train_and_save_artifacts():
         'app_map': app_map,
         'title_to_app_id': title_to_app_id,
         'app_id_to_title': app_id_to_title,
-        'num_users': len(unique_users),
-        'num_apps': len(unique_apps),
+        'num_users': num_users,
+        'num_apps': num_apps,
         'train_edge_index': edge_index,
         'train_edge_weight': edge_weight,
         'loss_history': loss_history,
@@ -278,12 +320,16 @@ def get_recommendations(input_game_names, top_k=10):
         new_weights = torch.ones(len(user_indices), dtype=torch.float32)
         full_inference_edge_weight = torch.cat([mappings['train_edge_weight'], new_weights], dim=0)
 
+    graph_adj, norm_weight = build_bipartite_graph(
+        full_inference_edge_index, full_inference_edge_weight, num_users + 1, num_apps
+    )
+
     u_x = user_emb.weight.clone()
     u_x[new_user_idx] = 0.0
     g_x = game_emb.weight
 
     target_user_embeddings, all_game_embeddings = model(
-        u_x, g_x, full_inference_edge_index, full_inference_edge_weight
+        u_x, g_x, graph_adj, norm_weight
     )
 
     # L2-normalize embeddings to eliminate residual popularity magnitude bias

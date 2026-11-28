@@ -253,6 +253,9 @@ def get_recommendations(input_game_names, top_k=10):
                 # 'Rank': len(results) + 1,
                 'title': title,
                 # 'Score': scores[idx].item()
+                'Rank': len(results) + 1,
+                'title': title,
+                'Score': scores[idx].item()
             })
 
     return results
