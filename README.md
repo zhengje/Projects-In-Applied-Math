@@ -4,6 +4,8 @@
 
 **Disclaimer**: Dataset and libraries are extrememly large so a storage size of about **30GB** is requried
 
+*Note*: When pulling from GitHub, some files may not be properly transferred/missing. This can be resolved by manually downloading and placing the files where they should go. This includes .pkl and .pt files for IMF and GNN models You **do not** have to train the models yourself.
+
 ## Backend (First Time Use):
 ```console
 cd Back-End\Methods\ 
@@ -19,6 +21,17 @@ py -3.xx -m venv venv
 **Install Libraries**  
 ```console
 pip install -r requirements.txt
+```
+
+**If Issues Downloading Packages From Requirements.txt (Otherwise, Skip this Step)**  
+```console
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu132
+pip install Flask
+pip install pandas
+pip install scipy
+pip install -U scikit-learn
+pip install implicit
+pip install torch_geometric
 ```
 
 **Run Server** 
