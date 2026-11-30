@@ -119,7 +119,7 @@ def jaccard(a, b):
     a, b = set(a), set(b)
     return len(a & b) / len(a | b) if a | b else 0.0
 
-RRF_K = 10 ### Change rrf_k to see how it affects fusion score
+RRF_K = 60 ### Change rrf_k to see how it affects fusion score
 def combine_recommendations(model_results, top_n=10,rrf_k=None):
     k_val = RRF_K if rrf_k is None else rrf_k
     names = list(model_results)

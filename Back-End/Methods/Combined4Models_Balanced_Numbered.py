@@ -570,3 +570,217 @@ if __name__ == '__main__':
         demo()
     else:
         main(args.test_cases)
+
+
+# Enter game 1: Hades
+# Enter game 2: Into the Breach
+# Enter game 3: Slay the Spire
+# Enter game 4: 
+# Loading pre-trained ALS model from C:\Users\shann\OneDrive\Desktop\Projects-In-Applied-Math\Back-End\Methods\implicit_mf_model.pkl...
+
+# Successfully gathered list arrays:
+#  -> KNN Recs Count: 100
+#  -> Similarity Recs Count: 100
+#  -> Implicit ALS Recs Count: 100
+# C:\Users\shann\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\jit\_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+#   warnings.warn(
+#  -> GNN Recs Count: 100
+
+# SELECTED GAMES: Hades, Into the Breach, Slay the Spire
+
+# KNN - TOP 10 RECOMMENDATIONS
+# ----------------------------
+# Rank  Game                         
+# 1     FTL: Faster Than Light       
+# 2     Monster Train                
+# 3     Farthest Frontier            
+# 4     Griftlands                   
+# 5     The Binding of Isaac: Rebirth
+# 6     Grim Dawn                    
+# 7     Loop Hero                    
+# 8     For The King                 
+# 9     Wildermyth                   
+# 10    Inscryption                  
+
+
+# SIMILARITY - TOP 10 RECOMMENDATIONS
+# -----------------------------------
+# Rank  Game                         
+# 1     FTL: Faster Than Light       
+# 2     The Witcher® 3: Wild Hunt    
+# 3     The Binding of Isaac: Rebirth
+# 4     Terraria                     
+# 5     Vampire Survivors            
+# 6     Red Dead Redemption 2        
+# 7     Subnautica                   
+# 8     Monster Train                
+# 9     Inscryption                  
+# 10    Grim Dawn                    
+
+
+# ALS - TOP 10 RECOMMENDATIONS
+# ----------------------------
+# Rank  Game                                         
+# 1     The Witcher® 3: Wild Hunt                    
+# 2     Vampire Survivors                            
+# 3     Darkest Dungeon®                             
+# 4     Dead Cells                                   
+# 5     Gunfire Reborn                               
+# 6     RimWorld                                     
+# 7     Inscryption                                  
+# 8     Bloons TD 6                                  
+# 9     Divinity: Original Sin 2 - Definitive Edition
+# 10    Call of Duty®                                
+
+
+# GNN - TOP 10 RECOMMENDATIONS
+# ----------------------------
+# Rank  Game                    
+# 1     Monster Train           
+# 2     Loop Hero               
+# 3     Griftlands              
+# 4     Return of the Obra Dinn 
+# 5     Children of Morta       
+# 6     Rogue Legacy 2          
+# 7     Wizard of Legend        
+# 8     Transistor              
+# 9     Crypt of the NecroDancer
+# 10    ISLANDERS               
+
+
+# FINAL HYBRID - TOP 10 RECOMMENDATIONS
+# -------------------------------------
+# Rank  Game                           Fusion score  Support
+# 1     FTL: Faster Than Light         0.014340      4      
+# 2     Monster Train                  0.013812      4      
+# 3     Loop Hero                      0.012639      4      
+# 4     The Witcher® 3: Wild Hunt      0.011719      3      
+# 5     Vampire Survivors              0.011710      3      
+# 6     Griftlands                     0.011469      3      
+# 7     The Binding of Isaac: Rebirth  0.011399      3      
+# 8     Inscryption                    0.011247      3      
+# 9     Disco Elysium - The Final Cut  0.010953      4      
+# 10    Grim Dawn                      0.010944      3      
+# Fusion score is not a probability.
+
+# ======================================================================
+# JACCARD AND COMPARATIVE ANALYSIS
+# ======================================================================
+# Models: 4 | Candidates/model: 100 | Distinct games: 261 | Top K: 10
+
+# 1. MODEL AGREEMENT
+# ------------------
+# Model A     Model B     J@100   J@10    RBO   
+# KNN         Similarity  0.5873  0.3333  0.5067
+# KNN         ALS         0.1299  0.0526  0.0695
+# KNN         GNN         0.1696  0.1765  0.3135
+# Similarity  ALS         0.1696  0.1765  0.2763
+# Similarity  GNN         0.0929  0.0526  0.0555
+# ALS         GNN         0.0638  0.0000  0.0031
+# Jaccard measures set agreement; RBO emphasizes early ranks. Higher means more agreement, not accuracy.
+
+# 2. MODEL CONTRIBUTIONS
+# ----------------------
+# Model       Unique games  Weight %
+# KNN         13            27.3102 
+# Similarity  19            27.0048 
+# ALS         64            22.9952 
+# GNN         65            22.6898 
+# Unique games measure exclusive candidate contribution. Fusion weights use 80% equal weighting and 20% Jaccard agreement.
+
+# 3. HYBRID COMPARISON
+# --------------------
+# Model       Jaccard  RBO     Candidate coverage %
+# KNN         0.5385   0.6992  100.0000            
+# Similarity  0.5385   0.6375  100.0000            
+# ALS         0.1765   0.2278  90.0000             
+# GNN         0.1765   0.3625  50.0000             
+# Coverage measures how many hybrid games appear anywhere in the individual candidate list.
+# Mean supporting models: candidate pool 1.5326; hybrid 3.4000
+
+# 4. MODEL REMOVAL SENSITIVITY
+# ----------------------------
+# Removed     Top-K replaced
+# KNN         1             
+# Similarity  2             
+# ALS         5             
+# GNN         2             
+# Measures ranking influence, not predictive accuracy.
+
+# ======================================================================
+# EXTENDED JACCARD REPORT ANALYSIS
+# ======================================================================
+
+# 5. AGREEMENT ACROSS RANKING DEPTHS
+# ----------------------------------
+# Model A     Model B     Shared  Union  J@5     J@10    J@20    J@50    J@100 
+# KNN         Similarity  74      126    0.2500  0.3333  0.4286  0.3699  0.5873
+# KNN         ALS         23      177    0.0000  0.0526  0.1429  0.0989  0.1299
+# KNN         GNN         29      171    0.2500  0.1765  0.1429  0.1494  0.1696
+# Similarity  ALS         29      171    0.2500  0.1765  0.1429  0.1628  0.1696
+# Similarity  GNN         17      183    0.0000  0.0526  0.0811  0.0870  0.0929
+# ALS         GNN         12      188    0.0000  0.0000  0.0000  0.0309  0.0638
+# Shared and union counts refer to the full candidate lists.
+# Strongest pair: KNN / Similarity, J=0.5873, shared games=74.
+# Weakest pair: ALS / GNN, J=0.0638, shared games=12.
+
+# 6. REDUNDANCY AND WEIGHT ADJUSTMENT
+# -----------------------------------
+# Model       Mean J  Exclusive %  Old weight %  New weight %  Change vs equal (pp)
+# KNN         0.2956  13.0000      20.7185       27.3102       2.3102              
+# Similarity  0.2833  19.0000      21.1335       27.0048       2.0048              
+# ALS         0.1211  64.0000      28.6735       22.9952       -2.0048             
+# GNN         0.1088  65.0000      29.4745       22.6898       -2.3102             
+# Old weights rewarded disagreement; new weights stay near equal and reward agreement modestly.
+# GNN has the lowest mean agreement (0.1088); this is not evidence of low accuracy.
+
+# 7. CONSENSUS DISTRIBUTION
+# -------------------------
+# Supporting models  Pool count  Pool %   Hybrid count  Hybrid %
+# 1                  161         61.6858  0             0.0000  
+# 2                  67          25.6705  0             0.0000  
+# 3                  27          10.3448  6             60.0000 
+# 4                  6           2.2989   4             40.0000 
+# Support counts membership in full candidate lists.
+# Mean support rises from 1.5326 to 3.4000 (+121.85%).
+
+# 8. WEIGHTING SENSITIVITY
+# ------------------------
+# Alpha   KNN %    Similarity %  ALS %    GNN %    J vs final  Replaced  Mean J@top  Mean support
+# 0.0000  25.0000  25.0000       25.0000  25.0000  1.0000      0         0.3575      3.4000      
+# 0.1000  26.1551  26.0024       23.9976  23.8449  1.0000      0         0.3575      3.4000      
+# 0.2000  27.3102  27.0048       22.9952  22.6898  1.0000      0         0.3575      3.4000      
+# 0.5000  30.7754  30.0120       19.9880  19.2246  0.8182      1         0.3895      3.4000      
+# 1.0000  36.5509  35.0240       14.9760  13.4491  0.8182      1         0.3895      3.4000      
+# Alpha=0 is equal weighting; alpha=1 is full agreement weighting. Stability is measured against alpha=0.20.
+
+# Without KNN: lost: Grim Dawn
+# Added: XCOM® 2
+
+# Without Similarity: lost: The Binding of Isaac: Rebirth, Grim Dawn
+# Added: XCOM® 2, For The King
+
+# Without ALS: lost: The Witcher® 3: Wild Hunt, Vampire Survivors, Inscryption, Disco Elysium - The Final Cut, Grim Dawn
+# Added: Wildermyth, Transistor, For The King, Streets of Rogue, Wizard of Legend
+
+# Without GNN: lost: Griftlands, Disco Elysium - The Final Cut
+# Added: For The King, Divinity: Original Sin 2 - Definitive Edition
+
+# 9. MODEL REMOVAL STABILITY
+# --------------------------
+# Removed     J vs final  Replaced  Change %
+# KNN         0.8182      1         10.0000 
+# Similarity  0.6667      2         20.0000 
+# ALS         0.3333      5         50.0000 
+# GNN         0.6667      2         20.0000 
+# Removal recalculates weights among remaining models; it measures influence, not accuracy.
+
+# 10. REPORT CONCLUSIONS
+# Most exclusive contribution: GNN (65 games each).
+# Greatest removal influence: ALS (5 replacements each).
+# Balanced hybrid mean Jaccard against individual top lists: 0.3575.
+# Balanced weights range from 22.69% to 27.31%.
+# These findings describe this input profile only. Use the separate held-out experiment for accuracy conclusions.
+
+# Predictive accuracy not evaluated: supply leakage-free held-out predictions with --test-cases.
+# PS C:\Users\shann\OneDrive\Desktop\Projects-In-Applied-Math> 
