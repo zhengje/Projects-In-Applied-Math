@@ -94,6 +94,30 @@ def table(title, headers, rows, note):
         print('  '.join(v.ljust(w) for v,w in zip(row,widths)))
     print(note)
 
+def print_jaccard_matrix(lists, hybrid, top_k):
+    short = {'KNN': 'KNN', 'Similarity': 'SIM', 'ALS': 'ALS', 'GNN': 'GNN'}
+    keys = [k for k in ('KNN', 'Similarity', 'ALS', 'GNN') if k in lists]
+    sets = {short.get(k, k): set(lists[k][:top_k]) for k in keys}
+    sets['HYB'] = set(hybrid[:top_k])
+    labels = list(sets.keys())
+
+    fmt = lambda v: '1' if abs(v - 1.0) < 1e-12 else f'{v:.3f}'.lstrip('0')
+
+    rows = []
+    for r in labels:
+        vals, off_diag = [], []
+        for c in labels:
+            if r == c:
+                vals.append('1')
+            else:
+                j = jaccard(sets[r], sets[c])
+                off_diag.append(j)
+                vals.append(fmt(j))
+        rows.append([r, *vals, fmt(mean(off_diag))])
+    # 1. Print formatted ASCII table to terminal
+    table(f'JACCARD SIMILARITY MATRIX (TOP {top_k})', ['Method', *labels, 'M_i'], rows,
+          'Pairwise Jaccard at Top K. M_i is row mean excluding diagonal.')
+
 
 def analyze(results, candidate_limit=100, top_k=10, rrf_k=60, display=None):
     # Prepare the four lists and generate the combined recommendations.
@@ -123,6 +147,7 @@ def analyze(results, candidate_limit=100, top_k=10, rrf_k=60, display=None):
     # Compare the final hybrid list with each individual method.
     comparisons = [[a,jaccard(x[:top_k],hybrid),rbo(x[:top_k],hybrid),100*len(set(x)&set(hybrid))/top_k] for a,x in lists.items()]
     table('3. HYBRID COMPARISON',['Model','Jaccard','RBO','Candidate coverage %'],comparisons,'Coverage measures how many hybrid games appear anywhere in the individual candidate list.')
+    print(print_jaccard_matrix(lists, hybrid, top_k))
     print(f'Mean supporting models: candidate pool {mean(freq.values()):.4f}; hybrid {mean(freq[g] for g in hybrid):.4f}')
     return {'hybrid':hybrid,'weights':weights,'scores':scores,'pairwise':pairs,'contributions':contributions,'hybrid_comparison':comparisons}
 

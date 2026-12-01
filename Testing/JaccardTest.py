@@ -11,7 +11,6 @@ import FinalKNNMethod as knn_mod
 import FinalSimilarityMatrixMethod as sim_mod
 import FinalIMFMethod as imf_mod
 import FinalGNNMethod as gnn_mod
-import Combined4Models
 from Combined4Models import combine_recommendations
 
 
@@ -100,21 +99,28 @@ def load_gnn_artifacts():
 
 
 def load_gnn_artifacts():
-    """Loads cached LightGCN embeddings and lightweight game mappings (< 300 KB total)."""
-    cache_file = getattr(gnn_mod, "CACHE_FILE", "gnn_cached_embs.pt")
-    cache = torch.load(cache_file, map_location="cpu", weights_only=False)
+    """Loads cached LightGCN game embeddings (< 200 KB) for sub-millisecond evaluation."""
+    if not os.path.exists(gnn_mod.MODEL_FILE) or not os.path.exists(gnn_mod.MAPPINGS_FILE):
+        gnn_mod.train_and_save_artifacts()
 
+    with open(gnn_mod.MAPPINGS_FILE, "rb") as f:
+        mappings = pickle.load(f)
+
+    # Ensure gnn_cached_embs.pt exists by running a dummy lookup if needed
+    cache_file = getattr(gnn_mod, "CACHE_FILE", "gnn_cached_embs.pt")
+    if not os.path.exists(cache_file):
+        sample_title = next(iter(mappings["title_to_app_id"].keys()))
+        gnn_mod.get_recommendations([sample_title], top_k=1)
+
+    cache = torch.load(cache_file, map_location="cpu", weights_only=True)
     all_game_embeddings = cache["all_game_embeddings"]
     norm_game_embeddings = torch.nn.functional.normalize(all_game_embeddings, p=2, dim=-1)
     game_deg = cache["game_deg"]
-
-    mappings = {
-        "app_map": cache["app_map"],
-        "title_to_app_id": cache["title_to_app_id"],
-        "app_id_to_title": cache["app_id_to_title"],
-        "num_apps": cache["num_apps"],
-    }
     inverse_app_map = {v: k for k, v in mappings["app_map"].items()}
+
+    # Free massive edge tensors from mappings dict to keep evaluation RAM low
+    mappings.pop("train_edge_index", None)
+    mappings.pop("train_edge_weight", None)
 
     return {
         "all_game_embeddings": all_game_embeddings,
@@ -369,7 +375,7 @@ if __name__ == "__main__":
         model_pkl_path=r"implicit_mf_model.pkl",
         candidates_per_model=100,
         top_k=10,
-        min_user_games=10,
+        min_user_games=5,
         max_users=1000,
         only_played=True
     )
@@ -380,307 +386,41 @@ if __name__ == "__main__":
 #NormalizedDiscountedCumulativeGain@10: Measures ranking quality, with 1.0 being perfect ranking. Higher values mean the matched games appeared closer to Rank #1.
 
 
-#Results
 # 4x4 JACCARD OVERLAP MATRIX
 #                                   KNN  CosineSimilarity  Implicit Matrix Factorization     GNN
-# KNN                            1.0000            0.5873                         0.1299  0.1696
-# CosineSimilarity               0.5873            1.0000                         0.1696  0.0929
-# Implicit Matrix Factorization  0.1299            0.1696                         1.0000  0.0638
-# GNN                            0.1696            0.0929                         0.0638  1.0000
+# KNN                            1.0000            0.6260                         0.1236  0.0471
+# CosineSimilarity               0.6260            1.0000                         0.1364  0.0582
+# Implicit Matrix Factorization  0.1236            0.1364                         1.0000  0.1236
+# GNN                            0.0471            0.0582                         0.1236  1.0000
 
-# MODEL WEIGHTS: {'KNN': np.float64(0.2072), 'CosineSimilarity': np.float64(0.2113), 'Implicit Matrix Factorization': np.float64(0.2867), 'GNN': np.float64(0.2947)}
+# MODEL WEIGHTS: {'KNN': np.float64(0.2106), 'CosineSimilarity': np.float64(0.2079), 'Implicit Matrix Factorization': np.float64(0.2735), 'GNN': np.float64(0.308)}
 
 # FINAL HYBRID TOP 10
-#                                Game  Fusion score  Models agreeing  KNN rank  CosineSimilarity rank  Implicit Matrix Factorization rank  GNN rank
-# Rank                                                                                                                                             
-# 1            FTL: Faster Than Light      0.013791                4         1                      1                                  31        18
-# 2                     Monster Train      0.013421                4         2                      8                                  74         1
-# 3                         Loop Hero      0.012654                4         7                     36                                  50         2
-# 4     Disco Elysium - The Final Cut      0.011097                4        41                     31                                  27        26
-# 5         The Witcher® 3: Wild Hunt      0.010835                3        16                      2                                   1      <NA>
-# 6                 Vampire Survivors      0.010794                3        11                      5                                   2      <NA>
-# 7                        Griftlands      0.010734                3         4                     15                                <NA>         3
-# 8                       Inscryption      0.010302                3        10                      9                                   7      <NA>
-# 9     The Binding of Isaac: Rebirth      0.010172                3         5                      3                                  19      <NA>
-# 10                          XCOM® 2      0.010100                4        24                     34                                  30        74
-# Loading saved model and metadata from disk...
-# Evaluating Jaccard Hybrid (and all 4 base models) on 1000 users (80/20 split, Top-10)...
+#                                                Game  Fusion score  Models agreeing  KNN rank  CosineSimilarity rank  Implicit Matrix Factorization rank  GNN rank
+# Rank                                                                                                                                                             
+# 1                         The Witcher® 3: Wild Hunt      0.014374                4        21                      9                                   1        12
+# 2     Divinity: Original Sin 2 - Definitive Edition      0.012638                4        68                     28                                   9         6
+# 3                                        Dead Cells      0.011009                4        63                     47                                   4        40
+# 4                                 Vampire Survivors      0.010754                3         7                      5                                   2      <NA>
+# 5                                       Inscryption      0.010061                3        10                     10                                   7      <NA>
+# 6                     The Binding of Isaac: Rebirth      0.010002                3         4                      4                                  19      <NA>
+# 7                            FTL: Faster Than Light      0.009867                3         1                      1                                  31      <NA>
+# 8                                         Grim Dawn      0.009859                3         9                      3                                  18      <NA>
+# 9                                         ASTRONEER      0.009693                3        14                     13                                <NA>        17
+# 10                                    Monster Train      0.008791                3         2                      2                                  74      <NA>
 
 # ================================================================================
 # 80/20 BENCHMARK: JACCARD HYBRID RRF VS. INDIVIDUAL MODELS
 # ================================================================================
 #              Model  Users Evaluated  HitRate@10  Precision@10  Recall@10  NDCG@10
-# Jaccard Hybrid RRF             1000       0.498        0.0658     0.1430   0.1247
-#                KNN             1000       0.238        0.0261     0.0614   0.0507
-#   CosineSimilarity             1000       0.518        0.0700     0.1483   0.1426
+# Jaccard Hybrid RRF             1000       0.454        0.0608     0.1258   0.1076
+#                KNN             1000       0.222        0.0243     0.0574   0.0475
+#   CosineSimilarity             1000       0.397        0.0486     0.1029   0.0924
 #        Implicit MF             1000       0.567        0.0854     0.1584   0.1465
-#                GNN             1000       0.307        0.0368     0.0712   0.0588
+#                GNN             1000       0.186        0.0205     0.0399   0.0364
 
 # Average Jaccard Independence Weights Across Users:
-#  - KNN: 0.2220
-#  - CosineSimilarity: 0.2186
-#  - Implicit Matrix Factorization: 0.2634
-#  - GNN: 0.2959
-
-#-----------------------------------------------------------------------------------
-#Changing minimum games played
-#-----------------------------------------------------------------------------------
-#for min 10 games
-# ================================================================================
-# 80/20 BENCHMARK: JACCARD HYBRID RRF VS. INDIVIDUAL MODELS
-# ================================================================================
-#              Model  Users Evaluated  HitRate@10  Precision@10  Recall@10  NDCG@10
-# Jaccard Hybrid RRF             1000       0.579        0.0820     0.1410   0.1323
-#                KNN             1000       0.281        0.0324     0.0572   0.0503
-#   CosineSimilarity             1000       0.561        0.0775     0.1317   0.1406
-#        Implicit MF             1000       0.626        0.0997     0.1544   0.1491
-#                GNN             1000       0.338        0.0439     0.0702   0.0655
-
-# Average Jaccard Independence Weights Across Users:
-#  - KNN: 0.2231
-#  - CosineSimilarity: 0.2200
-#  - Implicit Matrix Factorization: 0.2595
-#  - GNN: 0.2974
-
-#for min 15 games
-# ================================================================================
-# 80/20 BENCHMARK: JACCARD HYBRID RRF VS. INDIVIDUAL MODELS
-# ================================================================================
-#              Model  Users Evaluated  HitRate@10  Precision@10  Recall@10  NDCG@10
-# Jaccard Hybrid RRF             1000       0.593        0.0886     0.1328   0.1312
-#                KNN             1000       0.265        0.0308     0.0465   0.0462
-#   CosineSimilarity             1000       0.595        0.0835     0.1242   0.1410
-#        Implicit MF             1000       0.699        0.1139     0.1583   0.1623
-#                GNN             1000       0.355        0.0478     0.0666   0.0654
-
-# Average Jaccard Independence Weights Across Users:
-#  - KNN: 0.2239
-#  - CosineSimilarity: 0.2202
-#  - Implicit Matrix Factorization: 0.2575
-#  - GNN: 0.2984
-
-#for min 20 games
-# ================================================================================
-# 80/20 BENCHMARK: JACCARD HYBRID RRF VS. INDIVIDUAL MODELS
-# ================================================================================
-#              Model  Users Evaluated  HitRate@10  Precision@10  Recall@10  NDCG@10
-# Jaccard Hybrid RRF             1000       0.637        0.0935     0.1200   0.1281
-#                KNN             1000       0.284        0.0329     0.0426   0.0450
-#   CosineSimilarity             1000       0.621        0.0926     0.1174   0.1388
-#        Implicit MF             1000       0.740        0.1273     0.1562   0.1693
-#                GNN             1000       0.386        0.0492     0.0618   0.0638
-
-# Average Jaccard Independence Weights Across Users:
-#  - KNN: 0.2241
-#  - CosineSimilarity: 0.2205
-#  - Implicit Matrix Factorization: 0.2559
-#  - GNN: 0.2995
-
-#25 games
-# ================================================================================
-# 80/20 BENCHMARK: JACCARD HYBRID RRF VS. INDIVIDUAL MODELS
-# ================================================================================
-#              Model  Users Evaluated  HitRate@10  Precision@10  Recall@10  NDCG@10
-# Jaccard Hybrid RRF             1000       0.671        0.1011     0.1143   0.1292
-#                KNN             1000       0.318        0.0370     0.0417   0.0469
-#   CosineSimilarity             1000       0.660        0.0962     0.1109   0.1380
-#        Implicit MF             1000       0.786        0.1458     0.1591   0.1877
-#                GNN             1000       0.421        0.0556     0.0608   0.0648
-
-# Average Jaccard Independence Weights Across Users:
-#  - KNN: 0.2245
-#  - CosineSimilarity: 0.2208
-#  - Implicit Matrix Factorization: 0.2541
-#  - GNN: 0.3006
-
-#minimum 50 games
-# ================================================================================
-# 80/20 BENCHMARK: JACCARD HYBRID RRF VS. INDIVIDUAL MODELS
-# ================================================================================
-#              Model  Users Evaluated  HitRate@10  Precision@10  Recall@10  NDCG@10
-# Jaccard Hybrid RRF             1000       0.766        0.1329     0.0978   0.1476
-#                KNN             1000       0.383        0.0476     0.0350   0.0559
-#   CosineSimilarity             1000       0.757        0.1267     0.0939   0.1505
-#        Implicit MF             1000       0.890        0.2019     0.1480   0.2309
-#                GNN             1000       0.512        0.0723     0.0529   0.0770
-
-# Average Jaccard Independence Weights Across Users:
-#  - KNN: 0.2247
-#  - CosineSimilarity: 0.2213
-#  - Implicit Matrix Factorization: 0.2518
-#  - GNN: 0.3023
-
-
-
-
-#------------------------------------------------------------------------------------------------
-#Changing RRF_K for minimum 10 games played
-#------------------------------------------------------------------------------------------------
-
-#RRF_K = 10
-# 4x4 JACCARD OVERLAP MATRIX
-#                                   KNN  CosineSimilarity  Implicit Matrix Factorization     GNN
-# KNN                            1.0000            0.5873                         0.1299  0.1696
-# CosineSimilarity               0.5873            1.0000                         0.1696  0.0929
-# Implicit Matrix Factorization  0.1299            0.1696                         1.0000  0.0638
-# GNN                            0.1696            0.0929                         0.0638  1.0000
-
-# MODEL WEIGHTS: {'KNN': np.float64(0.2072), 'CosineSimilarity': np.float64(0.2113), 'Implicit Matrix Factorization': np.float64(0.2867), 'GNN': np.float64(0.2947)}
-
-# FINAL HYBRID TOP 10
-#                                Game  Fusion score  Models agreeing  KNN rank  CosineSimilarity rank  Implicit Matrix Factorization rank  GNN rank
-# Rank                                                                                                                                             
-# 1                     Monster Train      0.059215                4         2                      8                                  74         1
-# 2            FTL: Faster Than Light      0.055567                4         1                      1                                  31        18
-# 3         The Witcher® 3: Wild Hunt      0.051647                3        16                      2                                   1      <NA>
-# 4                 Vampire Survivors      0.047850                3        11                      5                                   2      <NA>
-# 5                         Loop Hero      0.046123                4         7                     36                                  50         2
-# 6                        Griftlands      0.045925                3         4                     15                                <NA>         3
-# 7     The Binding of Isaac: Rebirth      0.039956                3         5                      3                                  19      <NA>
-# 8                       Inscryption      0.038349                3        10                      9                                   7      <NA>
-# 9                         Grim Dawn      0.033756                3         6                     10                                  18      <NA>
-# 10                       Wildermyth      0.029334                3         9                     32                                <NA>        12
-# Loading saved model and metadata from disk...
-# Evaluating Jaccard Hybrid (and all 4 base models) on 1000 users (80/20 split, Top-10)...
-
-# ================================================================================
-# 80/20 BENCHMARK: JACCARD HYBRID RRF VS. INDIVIDUAL MODELS
-# ================================================================================
-#              Model  Users Evaluated  HitRate@10  Precision@10  Recall@10  NDCG@10
-# Jaccard Hybrid RRF             1000       0.589        0.0887     0.1467   0.1439
-#                KNN             1000       0.281        0.0324     0.0572   0.0503
-#   CosineSimilarity             1000       0.561        0.0775     0.1317   0.1406
-#        Implicit MF             1000       0.626        0.0997     0.1544   0.1491
-#                GNN             1000       0.338        0.0439     0.0702   0.0655
-
-# Average Jaccard Independence Weights Across Users:
-#  - KNN: 0.2231
-#  - CosineSimilarity: 0.2200
-#  - Implicit Matrix Factorization: 0.2595
-#  - GNN: 0.2974
-
-
-#rrf_k = 30:
-# 4x4 JACCARD OVERLAP MATRIX
-#                                   KNN  CosineSimilarity  Implicit Matrix Factorization     GNN
-# KNN                            1.0000            0.5873                         0.1299  0.1696
-# CosineSimilarity               0.5873            1.0000                         0.1696  0.0929
-# Implicit Matrix Factorization  0.1299            0.1696                         1.0000  0.0638
-# GNN                            0.1696            0.0929                         0.0638  1.0000
-
-# MODEL WEIGHTS: {'KNN': np.float64(0.2072), 'CosineSimilarity': np.float64(0.2113), 'Implicit Matrix Factorization': np.float64(0.2867), 'GNN': np.float64(0.2947)}
-
-# FINAL HYBRID TOP 10
-#                                Game  Fusion score  Models agreeing  KNN rank  CosineSimilarity rank  Implicit Matrix Factorization rank  GNN rank
-# Rank                                                                                                                                             
-# 1            FTL: Faster Than Light      0.024342                4         1                      1                                  31        18
-# 2                     Monster Train      0.024301                4         2                      8                                  74         1
-# 3                         Loop Hero      0.021597                4         7                     36                                  50         2
-# 4         The Witcher® 3: Wild Hunt      0.020358                3        16                      2                                   1      <NA>
-# 5                 Vampire Survivors      0.020052                3        11                      5                                   2      <NA>
-# 6                        Griftlands      0.019722                3         4                     15                                <NA>         3
-# 7                       Inscryption      0.018348                3        10                      9                                   7      <NA>
-# 8     The Binding of Isaac: Rebirth      0.018175                3         5                      3                                  19      <NA>
-# 9                         Grim Dawn      0.017012                3         6                     10                                  18      <NA>
-# 10    Disco Elysium - The Final Cut      0.016676                4        41                     31                                  27        26
-# Loading saved model and metadata from disk...
-# Evaluating Jaccard Hybrid (and all 4 base models) on 1000 users (80/20 split, Top-10)...
-
-# ================================================================================
-# 80/20 BENCHMARK: JACCARD HYBRID RRF VS. INDIVIDUAL MODELS
-# ================================================================================
-#              Model  Users Evaluated  HitRate@10  Precision@10  Recall@10  NDCG@10
-# Jaccard Hybrid RRF             1000       0.587        0.0859     0.1437   0.1414
-#                KNN             1000       0.281        0.0324     0.0572   0.0503
-#   CosineSimilarity             1000       0.561        0.0775     0.1317   0.1406
-#        Implicit MF             1000       0.626        0.0997     0.1544   0.1491
-#                GNN             1000       0.338        0.0439     0.0702   0.0655
-
-# Average Jaccard Independence Weights Across Users:
-#  - KNN: 0.2231
-#  - CosineSimilarity: 0.2200
-#  - Implicit Matrix Factorization: 0.2595
-#  - GNN: 0.2974
-
-#rrf_k=60:
-# 4x4 JACCARD OVERLAP MATRIX
-#                                   KNN  CosineSimilarity  Implicit Matrix Factorization     GNN
-# KNN                            1.0000            0.5873                         0.1299  0.1696
-# CosineSimilarity               0.5873            1.0000                         0.1696  0.0929
-# Implicit Matrix Factorization  0.1299            0.1696                         1.0000  0.0638
-# GNN                            0.1696            0.0929                         0.0638  1.0000
-
-# MODEL WEIGHTS: {'KNN': np.float64(0.2072), 'CosineSimilarity': np.float64(0.2113), 'Implicit Matrix Factorization': np.float64(0.2867), 'GNN': np.float64(0.2947)}
-
-# FINAL HYBRID TOP 10
-#                                Game  Fusion score  Models agreeing  KNN rank  CosineSimilarity rank  Implicit Matrix Factorization rank  GNN rank
-# Rank                                                                                                                                             
-# 1            FTL: Faster Than Light      0.013791                4         1                      1                                  31        18
-# 2                     Monster Train      0.013421                4         2                      8                                  74         1
-# 3                         Loop Hero      0.012654                4         7                     36                                  50         2
-# 4     Disco Elysium - The Final Cut      0.011097                4        41                     31                                  27        26
-# 5         The Witcher® 3: Wild Hunt      0.010835                3        16                      2                                   1      <NA>
-# 6                 Vampire Survivors      0.010794                3        11                      5                                   2      <NA>
-# 7                        Griftlands      0.010734                3         4                     15                                <NA>         3
-# 8                       Inscryption      0.010302                3        10                      9                                   7      <NA>
-# 9     The Binding of Isaac: Rebirth      0.010172                3         5                      3                                  19      <NA>
-# 10                          XCOM® 2      0.010100                4        24                     34                                  30        74
-# Loading saved model and metadata from disk...
-# Evaluating Jaccard Hybrid (and all 4 base models) on 1000 users (80/20 split, Top-10)...
-
-# ================================================================================
-# 80/20 BENCHMARK: JACCARD HYBRID RRF VS. INDIVIDUAL MODELS
-# ================================================================================
-#              Model  Users Evaluated  HitRate@10  Precision@10  Recall@10  NDCG@10
-# Jaccard Hybrid RRF             1000       0.579        0.0820     0.1410   0.1323
-#                KNN             1000       0.281        0.0324     0.0572   0.0503
-#   CosineSimilarity             1000       0.561        0.0775     0.1317   0.1406
-#        Implicit MF             1000       0.626        0.0997     0.1544   0.1491
-#                GNN             1000       0.338        0.0439     0.0702   0.0655
-
-# Average Jaccard Independence Weights Across Users:
-#  - KNN: 0.2231
-#  - CosineSimilarity: 0.2200
-#  - Implicit Matrix Factorization: 0.2595
-#  - GNN: 0.2974
-
-
-#rrf_k = 100:
-# 4x4 JACCARD OVERLAP MATRIX
-#                                   KNN  CosineSimilarity  Implicit Matrix Factorization     GNN
-# KNN                            1.0000            0.5873                         0.1299  0.1696
-# CosineSimilarity               0.5873            1.0000                         0.1696  0.0929
-# Implicit Matrix Factorization  0.1299            0.1696                         1.0000  0.0638
-# GNN                            0.1696            0.0929                         0.0638  1.0000
-
-# MODEL WEIGHTS: {'KNN': np.float64(0.2072), 'CosineSimilarity': np.float64(0.2113), 'Implicit Matrix Factorization': np.float64(0.2867), 'GNN': np.float64(0.2947)}
-
-# FINAL HYBRID TOP 10
-#                                Game  Fusion score  Models agreeing  KNN rank  CosineSimilarity rank  Implicit Matrix Factorization rank  GNN rank
-# Rank                                                                                                                                             
-# 1            FTL: Faster Than Light      0.008830                4         1                      1                                  31        18
-# 2                     Monster Train      0.008554                4         2                      8                                  74         1
-# 3                         Loop Hero      0.008291                4         7                     36                                  50         2
-# 4     Disco Elysium - The Final Cut      0.007680                4        41                     31                                  27        26
-# 5                           XCOM® 2      0.007148                4        24                     34                                  30        74
-# 6                      For The King      0.006981                4         8                     24                                  54        97
-# 7         The Witcher® 3: Wild Hunt      0.006697                3        16                      2                                   1      <NA>
-# 8                        Griftlands      0.006691                3         4                     15                                <NA>         3
-# 9                 Vampire Survivors      0.006690                3        11                      5                                   2      <NA>
-# 10                      Inscryption      0.006502                3        10                      9                                   7      <NA>
-
-# ================================================================================
-# 80/20 BENCHMARK: JACCARD HYBRID RRF VS. INDIVIDUAL MODELS
-# ================================================================================
-#              Model  Users Evaluated  HitRate@10  Precision@10  Recall@10  NDCG@10
-# Jaccard Hybrid RRF             1000       0.579        0.0820     0.1410   0.1323
-#                KNN             1000       0.281        0.0324     0.0572   0.0503
-#   CosineSimilarity             1000       0.561        0.0775     0.1317   0.1406
-#        Implicit MF             1000       0.626        0.0997     0.1544   0.1491
-#                GNN             1000       0.338        0.0439     0.0702   0.0655
-
-# Average Jaccard Independence Weights Across Users:
-#  - KNN: 0.2231
-#  - CosineSimilarity: 0.2200
-#  - Implicit Matrix Factorization: 0.2595
-#  - GNN: 0.2974
+#  - KNN: 0.2216
+#  - CosineSimilarity: 0.2167
+#  - Implicit Matrix Factorization: 0.2719
+#  - GNN: 0.2898

@@ -104,7 +104,7 @@ def train_and_save_artifacts():
     df_subjective = pd.read_csv("Data_Subjective.csv")
     df_fixed = pd.read_csv("Data_Objective.csv")
 
-    # Optional: Filter out negative reviews if a recommendation/sentiment column exists
+    #Filter out negative reviews if a recommendation/sentiment column exists
     for rec_col in ['is_recommended', 'recommended', 'positive']:
         if rec_col in df_subjective.columns:
             df_subjective = df_subjective[df_subjective[rec_col].astype(bool)]
@@ -132,7 +132,7 @@ def train_and_save_artifacts():
     app_indices = df_subjective['app_id'].map(app_map).to_numpy()
     edge_index = torch.tensor(np.vstack([user_indices, app_indices]), dtype=torch.long)
 
-    # Optional: Use log-scaled playtime as edge weights if a playtime/hours column exists
+    #Use log-scaled playtime as edge weights if a playtime/hours column exists
     edge_weight = None
     for time_col in ['hours', 'playtime', 'playtime_forever']:
         if time_col in df_subjective.columns:
