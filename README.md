@@ -44,7 +44,7 @@ py server.py
 **Open a Second Terminal**
 
 ```console
-cd Front-End/
+cd Front-End\
 npm install
 npm start
 ```
