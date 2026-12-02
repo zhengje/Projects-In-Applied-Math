@@ -8,13 +8,15 @@
 
 ## Backend (First Time Use):
 ```console
-cd Back-End\Methods\ 
+cd .\Back-End\Methods\ 
 python -m venv venv
+.\venv\Scripts\activate
 ```
 
 **For a specific version you can also do** 
 ```console
 py -3.xx -m venv venv
+.\venv\Scripts\activate
 ```
 
 
