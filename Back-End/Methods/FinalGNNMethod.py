@@ -414,15 +414,14 @@ def get_recommendations(input_game_names, top_k=10):
         title = app_id_to_title.get(original_app_id)
         if title:
             results.append({'title': title})
-        
-        return results
-        
+    return results
         
         
-    if __name__ == "__main__":
-        input_games = ["Slay the Spire", "Hades", "Into the Breach"]
-        recommendations = get_recommendations(input_games, top_k=10)
         
-        print(f"\nTop 10 GNN Recommendations for {input_games}:")
-        for rank, rec in enumerate(recommendations, start=1):
-            print(f"{rank:2d}. {rec['title']}")
+# if __name__ == "__main__":
+#     input_games = ["Slay the Spire", "Hades", "Into the Breach"]
+#     recommendations = get_recommendations(input_games, top_k=10)
+        
+#     print(f"\nTop 10 GNN Recommendations for {input_games}:")
+#     for rank, rec in enumerate(recommendations, start=1):
+#         print(f"{rank:2d}. {rec['title']}")
