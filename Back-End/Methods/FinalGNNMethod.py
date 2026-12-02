@@ -132,7 +132,7 @@ def train_and_save_artifacts():
     app_indices = df_subjective['app_id'].map(app_map).to_numpy()
     edge_index = torch.tensor(np.vstack([user_indices, app_indices]), dtype=torch.long)
 
-    # Optional: Use log-scaled playtime as edge weights if a playtime/hours column exists
+    #Use log-scaled playtime as edge weights if a playtime/hours column exists
     edge_weight = None
     for time_col in ['hours', 'playtime', 'playtime_forever']:
         if time_col in df_subjective.columns:
@@ -388,40 +388,17 @@ def get_recommendations(input_game_names, top_k=10):
     top_indices = torch.topk(scores, k=k).indices.tolist()
     inverse_app_map = {v: k for k, v in app_map.items()}
 
-    results = []
-    for idx in top_indices:
-        original_app_id = inverse_app_map[idx]
-        title = app_id_to_title.get(original_app_id)
-        if title:
-            results.append({'title': title})
+#WITH SCORES
+#     results = []
+#     for idx in top_indices:
+#         original_app_id = inverse_app_map[idx]
+#         title = app_id_to_title.get(original_app_id)
+#         if title:
+#             results.append({'title': title, 'score': scores[idx].item()})
 
-    return results
+#     return results
 
 
-# if __name__ == "__main__":
-#     import matplotlib.pyplot as plt
-#
-#     if not os.path.exists(MAPPINGS_FILE):
-#         train_and_save_artifacts()
-#
-#     with open(MAPPINGS_FILE, "rb") as f:
-#         data = pickle.load(f)
-#
-#     cost = data["loss_history"] if isinstance(data, dict) else data
-#
-#     plt.figure(figsize=(8, 5))
-#     plt.plot(cost, label="Training Cost", linewidth=2)
-#
-#     if isinstance(data, dict) and "val_loss" in data:
-#         plt.plot(data["val_loss"], label="Validation Cost", linewidth=2)
-#
-#     plt.title("Cost Function over Epochs / Iterations")
-#     plt.xlabel("Epoch / Iteration")
-#     plt.ylabel("Cost (Loss)")
-#     plt.grid(True, linestyle="--", alpha=0.6)
-#     plt.legend()
-#     plt.tight_layout()
-#     plt.show()
 
 # if __name__ == "__main__":
 #     input_games = ["Slay the Spire", "Hades", "Into the Breach"]
@@ -429,4 +406,23 @@ def get_recommendations(input_game_names, top_k=10):
 
 #     print(f"\nTop 10 GNN Recommendations for {input_games}:")
 #     for rank, rec in enumerate(recommendations, start=1):
-#         print(f"{rank:2d}. {rec['title']}")
+#         print(f"{rank:2d}. {rec['title']} - Score: {rec['score']:.4f}")
+
+    results = []
+    for idx in top_indices:
+        original_app_id = inverse_app_map[idx]
+        title = app_id_to_title.get(original_app_id)
+        if title:
+            results.append({'title': title})
+        
+        return results
+        
+        
+        
+    if __name__ == "__main__":
+        input_games = ["Slay the Spire", "Hades", "Into the Breach"]
+        recommendations = get_recommendations(input_games, top_k=10)
+        
+        print(f"\nTop 10 GNN Recommendations for {input_games}:")
+        for rank, rec in enumerate(recommendations, start=1):
+            print(f"{rank:2d}. {rec['title']}")

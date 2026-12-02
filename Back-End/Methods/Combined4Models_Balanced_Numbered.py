@@ -721,6 +721,17 @@ if __name__ == '__main__':
 # ALS         0.1765   0.2278  90.0000             
 # GNN         0.1765   0.3625  50.0000             
 # Coverage measures how many hybrid games appear anywhere in the individual candidate list.
+
+# JACCARD SIMILARITY MATRIX (TOP 10)
+# ----------------------------------
+# Method  KNN   SIM   ALS   GNN   HYB   M_i 
+# KNN     1     .333  .053  .176  .538  .275
+# SIM     .333  1     .176  .053  .538  .275
+# ALS     .053  .176  1     .000  .176  .101
+# GNN     .176  .053  .000  1     .176  .101
+# HYB     .538  .538  .176  .176  1     .357
+# Pairwise Jaccard at Top K. M_i is row mean excluding diagonal.
+# None
 # Mean supporting models: candidate pool 1.5326; hybrid 3.4000
 
 # 4. MODEL REMOVAL SENSITIVITY
@@ -807,5 +818,4 @@ if __name__ == '__main__':
 # Balanced weights range from 22.69% to 27.31%.
 # These findings describe this input profile only. Use the separate held-out experiment for accuracy conclusions.
 
-# Predictive accuracy not evaluated: supply leakage-free held-out predictions with --test-cases.
-# PS C:\Users\shann\OneDrive\Desktop\Projects-In-Applied-Math> 
+# Predictive accuracy not evaluated: supply leakage-free held-out predictions with --test-cases.Had
