@@ -1,10 +1,16 @@
 # Steam Recommender System
 
-## How to run:
+## Disclaimers and Notes:
 
 **Disclaimer**: Dataset and libraries are extremely large so a storage size of about **30GB** is required
 
-*Note*: When pulling from GitHub, some files may not be properly transferred/missing. This can be resolved by manually downloading and placing the files where they should go. This includes .pkl and .pt files for IMF and GNN models. You **do not** have to train the models yourself.
+*Notes*: 
+
+- One other contributor is listed - this is due to another account being used to train the GNN model.
+- There exists two other ReadMe Files explaining how to run the testing files. One can be found in the Testing Folder, the other in the Back-End\Methods Folder.
+- When pulling from GitHub, some files may not be properly transferred/missing. This can be resolved by manually downloading and placing the files where they should go. This includes .pkl and .pt files for IMF and GNN models. You **do not** have to train the models yourself.
+
+## How to run:
 
 ## Backend (First Time Use):
 ```console
